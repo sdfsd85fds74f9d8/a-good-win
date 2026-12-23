@@ -1,6 +1,10 @@
 # A Good Win
 
-> **一个 exe 让 Windows 更美观快捷** —— 给 WinRust 的 Rust 外壳装上 PecoFence 玻璃栅栏的兼容桥。
+> **一个 exe 让 Windows 更美观快捷** —— 采用 Rust 重写性能，毛玻璃提供桌面分类等。
+
+**定位**：A Good Win 想让 Windows 桌面既好看又顺手 —— Rust 重写带来的性能、毛玻璃（亚克力）质感的桌面图标分类分组。
+
+**现状（v0.1.0）**：先把 WinRust 外壳与 PecoFence 玻璃栅栏的兼容冲突解决掉（给 WinRust 的 Rust 外壳装上 PecoFence 玻璃栅栏的兼容桥）；原生 Rust 玻璃栅栏插件在 [`docs/roadmap.md`](docs/roadmap.md) 里规划。
 
 **一句话原理**：WinRust 的 `rust-explorer` 插件会替换 Windows 资源管理器外壳，桌面图标改由 `rs-shell` 自己绘制，标准的桌面图标宿主 `Progman → SHELLDLL_DefView → SysListView32` 消失；PecoFence 找不到可以依附的宿主，玻璃栅栏全部沉到桌面底下（日志里反复报 `no icon host found; falling back to HWND_BOTTOM`）。**A Good Win 负责检测这个冲突，并把 WinRust 切换到「两全其美」的兼容模式。**
 
@@ -111,7 +115,7 @@ a-good-win/
 ## 致谢
 
 - [HuhDept/WinRust](https://github.com/HuhDept/WinRust)（镜像：<https://gitee.com/mirrors/winrust>）—— Rust 重写的 Windows 外壳组件套件
-- [DayuanJiang/PecoFence](https://github.com/DayuanJiang/PecoFence)（官网 <https://pecofence.jiang.jp/>）—— 玻璃栅栏桌面整理工具
+- [DayuanJiang/PecoFence](https://github.com/DayanJiang/PecoFence)（官网 <https://pecofence.jiang.jp/>）—— 玻璃栅栏桌面整理工具
 
 A Good Win 只是把两者「接住」的胶水，版权归各自上游所有。
 

@@ -4,7 +4,7 @@
 
 **定位**：A Good Win 想让 Windows 桌面既好看又顺手 —— Rust 重写带来的性能、毛玻璃（亚克力）质感的桌面图标分类分组。
 
-**现状（v0.1.0）**：先把 WinRust 外壳与 PecoFence 玻璃栅栏的兼容冲突解决掉（给 WinRust 的 Rust 外壳装上 PecoFence 玻璃栅栏的兼容桥）；原生 Rust 玻璃栅栏插件在 [`docs/roadmap.md`](docs/roadmap.md) 里规划。
+**现状（v0.1.0）**：先把 WinRust 外壳与 PecoFence 玻璃栅栏的兼容冲突解决掉（给 WinRust 的 Rust 外壳装上 PecoFence 玻璃栅栏的兼容桥）；原生 Rust 玻璃栅栏插件在 [docs/roadmap.md](docs/roadmap.md) 里规划。
 
 **一句话原理**：WinRust 的 `rust-explorer` 插件会替换 Windows 资源管理器外壳，桌面图标改由 `rs-shell` 自己绘制，标准的桌面图标宿主 `Progman → SHELLDLL_DefView → SysListView32` 消失；PecoFence 找不到可以依附的宿主，玻璃栅栏全部沉到桌面底下（日志里反复报 `no icon host found; falling back to HWND_BOTTOM`）。**A Good Win 负责检测这个冲突，并把 WinRust 切换到「两全其美」的兼容模式。**
 
@@ -38,6 +38,30 @@
 | 系统资源管理器 `explorer.exe` | ✅ 回归外壳 | `Progman → SHELLDLL_DefView → SysListView32` 回来，PecoFence 正常锚定、隐藏真实图标、玻璃栅栏置顶显示 |
 
 一句话：**外壳还给 Windows，WinRust 的工具照用，PecoFence 的玻璃栅栏照看。**
+
+## 下载即用：单文件 exe
+
+其他人拿到仓库后**不用装任何开发环境**：
+
+1. 下载本仓库（Code → Download ZIP，或 `git clone`）；
+2. 双击根目录的 **`install.cmd`** —— 它用系统自带 `certutil` 把 `dist\AGoodWin.exe.b64` 还原成 `%TEMP%\AGoodWin.exe` 并启动（UAC 选「是」）；
+3. exe 默认执行 `fix`（一键兼容模式），跑完按任意键关窗口。
+
+`AGoodWin.exe` 是 .NET Framework 4.x 单文件 exe（约 12 KB，内嵌 gzip 压缩的 `src\AGoodWin.ps1`），Windows 10/11 自带运行库，无需安装。启动清单 `requireAdministrator`，所以双击会自动请求管理员权限。命令行与脚本一致：
+
+```
+AGoodWin.exe              # = fix，一键兼容模式
+AGoodWin.exe status       # 只读体检
+AGoodWin.exe restore      # 恢复 WinRust 完整外壳
+AGoodWin.exe help
+加 --nopause 表示结束不等待按键（方便批处理/计划任务）
+```
+
+也可以直接拿走 `dist\AGoodWin.exe` 单独发给别人用，不需要带其它文件。想自己编译（只需系统自带 .NET Framework 4.x 的 `csc.exe`，不装 SDK）：
+
+```powershell
+.\tools\launcher\build.ps1   # 产出 dist\AGoodWin.exe
+```
 
 ## 快速开始
 
@@ -100,9 +124,17 @@ PecoFence      : 运行中 (PID 11956)，栅栏 7 个，真实桌面图标已隐
 
 ```
 a-good-win/
+├─ install.cmd               # 双击即用：还原并启动 AGoodWin.exe
+├─ dist/
+│  ├─ AGoodWin.exe           # 单文件 exe（12 KB，内嵌脚本，requireAdministrator）
+│  └─ AGoodWin.exe.b64       # 同一 exe 的 base64（供 install.cmd 在仓库内还原）
 ├─ src/
 │  ├─ AGoodWin.ps1          # 主程序（单文件 PowerShell，无外部依赖）
-│  └─ AGoodWin.cmd          # 双击入口
+│  └─ AGoodWin.cmd          # 脚本双击入口
+├─ tools/launcher/
+│  ├─ Launcher.cs            # exe 启动器源码（.NET Framework 4.x）
+│  ├─ app.manifest           # 管理员权限清单
+│  └─ build.ps1 / build.cmd  # 用系统自带 csc.exe 一键编译出 dist\AGoodWin.exe
 ├─ examples/
 │  └─ fences-preset.ps1      # 示例：用 pecofence-cli 批量摆三组玻璃栅栏
 ├─ docs/

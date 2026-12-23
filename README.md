@@ -115,7 +115,7 @@ a-good-win/
 ## 致谢
 
 - [HuhDept/WinRust](https://github.com/HuhDept/WinRust)（镜像：<https://gitee.com/mirrors/winrust>）—— Rust 重写的 Windows 外壳组件套件
-- [DayuanJiang/PecoFence](https://github.com/DayanJiang/PecoFence)（官网 <https://pecofence.jiang.jp/>）—— 玻璃栅栏桌面整理工具
+- [DayuanJiang/PecoFence](https://github.com/DayuanJiang/PecoFence)（官网 <https://pecofence.jiang.jp/>）—— 玻璃栅栏桌面整理工具
 
 A Good Win 只是把两者「接住」的胶水，版权归各自上游所有。
 

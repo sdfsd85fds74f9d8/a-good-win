@@ -1,2 +1,120 @@
-# a-good-win
-一个exe让windows更美观快捷
+# A Good Win
+
+> **一个 exe 让 Windows 更美观快捷** —— 给 WinRust 的 Rust 外壳装上 PecoFence 玻璃栅栏的兼容桥。
+
+**一句话原理**：WinRust 的 `rust-explorer` 插件会替换 Windows 资源管理器外壳，桌面图标改由 `rs-shell` 自己绘制，标准的桌面图标宿主 `Progman → SHELLDLL_DefView → SysListView32` 消失；PecoFence 找不到可以依附的宿主，玻璃栅栏全部沉到桌面底下（日志里反复报 `no icon host found; falling back to HWND_BOTTOM`）。**A Good Win 负责检测这个冲突，并把 WinRust 切换到「两全其美」的兼容模式。**
+
+（2026-12-23 由 RustFence 更名为 A Good Win。）
+
+## 冲突长什么样
+
+| 软件 | 作用 |
+|---|---|
+| **WinRust**（v0.8.8 实测） | Rust 写的 Windows 外壳组件套件：`topbar` 任务栏、`rust-explorer` 资源管理器、`rust-search`、`rtaskmgr-win32`、`rust-settings`… 其中 **`rust-explorer` 会替换 Windows 外壳** |
+| **PecoFence**（0.5.x） | 开源玻璃栅栏桌面整理工具：把桌面图标收进半透明的玻璃分组（fence） |
+
+两者单独使用都正常，叠在一起就打架：
+
+1. WinRust 装上 `rust-explorer` 后，`rs-shell.exe` / `rust-explorer.exe` 接管桌面，`explorer.exe` 不再是外壳；
+2. `Progman` 虽然还在，但它下面**没有** `SHELLDLL_DefView`（`SysListView32` 也不存在）；
+3. PecoFence 锚定失败，每 2 秒打一条 `WARN pecofence::anchor: no icon host found; falling back to HWND_BOTTOM`，栅栏窗口被压到最底层 —— 桌面分组「做了但看不见」。
+
+详细诊断过程与证据见 [`docs/why-conflict.md`](docs/why-conflict.md)。
+
+## 兼容模式（A Good Win 做的事）
+
+把 WinRust 的「外壳替换」换成「仅文件管理器」：
+
+| WinRust 组件 | 兼容模式下 | 说明 |
+|---|---|---|
+| `topbar`（任务栏） | ✅ 保留 | 不受影响，照常运行 |
+| `rust-search` / `rtaskmgr-win32` / `rust-settings` / `wiztree` / `photoview` / `rust-shortcuts` | ✅ 保留 | 全部保留 |
+| `rust-explorer`（替换 Windows 外壳） | ❌ 卸载 | **冲突根源**，卸载后 explorer.exe 自动回归外壳 |
+| `rust-explorer-app`（仅文件管理器） | ✅ 安装 | 开始菜单仍有「WinRust Explorer」，带标签页的文件管理器还在，但不再改外壳 |
+| 系统资源管理器 `explorer.exe` | ✅ 回归外壳 | `Progman → SHELLDLL_DefView → SysListView32` 回来，PecoFence 正常锚定、隐藏真实图标、玻璃栅栏置顶显示 |
+
+一句话：**外壳还给 Windows，WinRust 的工具照用，PecoFence 的玻璃栅栏照看。**
+
+## 快速开始
+
+需要 Windows 10/11 x64、Windows PowerShell 5.1 或 PowerShell 7。
+
+```powershell
+# 1. 查看状态（只读诊断，不需要管理员）
+.\src\AGoodWin.ps1 status
+
+# 2. 一键切换到兼容模式（会自动弹 UAC 提权，静默模式下无提示）
+.\src\AGoodWin.ps1 fix
+
+# 3. 想换回 WinRust 完整外壳时（注意：PecoFence 会再次看不见栅栏）
+.\src\AGoodWin.ps1 restore
+```
+
+也可以直接双击 `src\AGoodWin.cmd`（不带参数时等价于 `status`，结束后会暂停方便看输出）。
+
+`status` 输出示例（本机实测）：
+
+```
+================ A Good Win 状态 ================
+WinRust        : 已安装 v0.8.8  (C:\Program Files\WinRust)
+WinRust 组件   : rust-search, rtaskmgr-win32, topbar, wiztree, photoview, rust-settings, rust-shortcuts, rust-explorer-app
+  -> rust-explorer 未安装（不会抢桌面外壳）
+PecoFence      : 运行中 (PID 11956)，栅栏 7 个，真实桌面图标已隐藏
+桌面图标宿主   : Progman -> SHELLDLL_DefView -> SysListView32 (hidden)
+------------------------------------------------
+结论: [兼容] WinRust 外壳组件与 PecoFence 可以共存，玻璃栅栏正常显示。
+================================================
+```
+
+## 命令
+
+| 命令 | 说明 | 需要管理员 |
+|---|---|---|
+| `status` | 检测 WinRust 组件 / PecoFence / 桌面图标宿主，给出结论（退出码 0 = 正常/兼容，1 = 冲突或异常） | 否 |
+| `fix` | 卸载 `rust-explorer` → 安装 `rust-explorer-app` → 等待桌面宿主恢复 → 重启 PecoFence → 复检 | 是（自动提权） |
+| `restore` | 恢复 WinRust 完整外壳（装回 `rust-explorer`，移除 `rust-explorer-app`） | 是（自动提权） |
+| `help` | 显示用法 | 否 |
+
+`fix` 做的事情：
+
+1. 读 `WinRust.exe list` 插件表，若 `rust-explorer` 在装 → `WinRust.exe uninstall rust-explorer`；
+2. 若 `rust-explorer-app` 没装 → `WinRust.exe install rust-explorer-app --yes`；
+3. 轮询等待 `Progman` 下重新出现 `SHELLDLL_DefView` / `SysListView32`（正常 1 秒内 explorer.exe 自动回归）；
+4. 结束并重启 PecoFence（`pecofence.exe` / watchdog / shell），等 6 秒后用 `pecofence-cli status` 核对 `desktopIconsHidden=true` 和栅栏数量；
+5. 打印最终状态。
+
+## 说明与边界
+
+- A Good Win **不包含、不修改** WinRust 或 PecoFence 的任何二进制，只调用它们各自的官方命令行：`WinRust.exe list/install/uninstall` 与 `pecofence-cli`。
+- 没有安装 WinRust 时 `fix` 会直接提示「无需处理」，不会碰系统。
+- `WinRust.exe` 是 GUI 子系统且要求管理员权限，A Good Win 会自动提权并用输出重定向捕获其 stdout；如果你的 UAC 设置成「提示输入凭据」或「始终提示」，会正常弹窗让你确认。
+- WinRust 升级 / 重装后如果它把 `rust-explorer` 又装回来，重新跑一次 `fix` 即可；也可以先跑 `status` 看结论。
+- 兼容模式下桌面外壳由 Windows 资源管理器提供，因此 WinRust 的 `rust-explorer` 外壳层功能（自绘桌面、rust-explorer 的桌面布局）不再生效，这是取舍本身。
+- 本工具不会动 `D:\` 下任何东西，也不会碰其它后台任务的进程。
+
+## 目录结构
+
+```
+a-good-win/
+├─ src/
+│  ├─ AGoodWin.ps1          # 主程序（单文件 PowerShell，无外部依赖）
+│  └─ AGoodWin.cmd          # 双击入口
+├─ examples/
+│  └─ fences-preset.ps1      # 示例：用 pecofence-cli 批量摆三组玻璃栅栏
+├─ docs/
+│  ├─ why-conflict.md        # 冲突根因分析（带日志与窗口树证据）
+│  └─ roadmap.md             # 下一步：原生 WinRust 玻璃栅栏插件设计草案
+├─ CHANGELOG.md
+└─ LICENSE                  # MIT
+```
+
+## 致谢
+
+- [HuhDept/WinRust](https://github.com/HuhDept/WinRust)（镜像：<https://gitee.com/mirrors/winrust>）—— Rust 重写的 Windows 外壳组件套件
+- [DayuanJiang/PecoFence](https://github.com/DayuanJiang/PecoFence)（官网 <https://pecofence.jiang.jp/>）—— 玻璃栅栏桌面整理工具
+
+A Good Win 只是把两者「接住」的胶水，版权归各自上游所有。
+
+## License
+
+[MIT](LICENSE) © 2026 sdfsd85fds74f9d8

@@ -63,6 +63,8 @@ AGoodWin.exe help
 .\tools\launcher\build.ps1   # 产出 dist\AGoodWin.exe
 ```
 
+不想自己编译？仓库自带 GitHub Actions：Actions → **Build AGoodWin.exe** → Run workflow，跑完在 Artifacts 下载 `AGoodWin-exe`；推送 `v*` 标签（如在网页上新建 Release 并创建标签 `v0.1.0`）时会自动把 exe 挂到该 Release 的资产里。
+
 ## 快速开始
 
 需要 Windows 10/11 x64、Windows PowerShell 5.1 或 PowerShell 7。
@@ -127,6 +129,7 @@ a-good-win/
 ├─ install.cmd               # 双击即用：首次自动编译出 AGoodWin.exe 并启动
 ├─ dist/                     # 构建产物（install.cmd / build.ps1 自动生成，不入库）
 │  └─ AGoodWin.exe           # 单文件 exe（12 KB，内嵌脚本，requireAdministrator）
+├─ .github/workflows/build-exe.yml  # CI：自动编译 exe 并挂到 Release
 ├─ src/
 │  ├─ AGoodWin.ps1          # 主程序（单文件 PowerShell，无外部依赖）
 │  └─ AGoodWin.cmd          # 脚本双击入口
@@ -146,7 +149,7 @@ a-good-win/
 ## 致谢
 
 - [HuhDept/WinRust](https://github.com/HuhDept/WinRust)（镜像：<https://gitee.com/mirrors/winrust>）—— Rust 重写的 Windows 外壳组件套件
-- [DayuanJiang/PecoFence](https://github.com/DayuanJiang/PecoFence)（官网 <https://pecofence.jiang.jp/>）—— 玻璃栅栏桌面整理工具
+- [DayuanJiang/PecoFence](https://github.com/DayanJiang/PecoFence)（官网 <https://pecofence.jiang.jp/>）—— 玻璃栅栏桌面整理工具
 
 A Good Win 只是把两者「接住」的胶水，版权归各自上游所有。
 

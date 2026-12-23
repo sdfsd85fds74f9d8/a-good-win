@@ -1,0 +1,35 @@
+name: Build AGoodWin.exe
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build exe (system csc.exe)
+        shell: pwsh
+        run: ./tools/launcher/build.ps1
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AGoodWin-exe
+          path: dist/AGoodWin.exe
+
+      - name: Create Release (tag push)
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create ${{ github.ref_name }} dist/AGoodWin.exe --title "A Good Win ${{ github.ref_name }}" --notes "单文件 exe：下载 AGoodWin.exe 双击即用（默认 fix 一键兼容模式；AGoodWin.exe status / restore / help 可选）。"

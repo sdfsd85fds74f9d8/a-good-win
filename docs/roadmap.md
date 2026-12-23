@@ -60,11 +60,16 @@ v0.1.x 的 A Good Win 是一个**兼容桥**：不改任何一方，只通过官
 
 | 阶段 | 内容 | 验收 |
 |---|---|---|
-| M0（已完成，v0.1.x） | 兼容桥：检测冲突 + 一键切 `rust-explorer-app` + Win+E 热键桥（v0.1.1） | `status` 报兼容、PecoFence 栅栏可见、Win+E 打开 WinRust 文件管理器 |
+| M0（已完成，v0.1.x） | 兼容桥：检测冲突 + 一键切 `rust-explorer-app` + Win+E 热键桥（v0.1.1 初版；v0.1.2 加固判定、安装等待与窗口聚焦） | `status` 报兼容、PecoFence 栅栏可见、Win+E 打开 WinRust 文件管理器、已有窗口时聚焦不重复开窗 |
 | M1 | 独立原型窗口：在 `rust-explorer` 桌面上画一个静态玻璃矩形，含 3 个图标 | 图标可点击启动，玻璃效果可见 |
 | M2 | 多栅栏 + 拖入/拖出 + 布局持久化 | 重启后布局还原 |
 | M3 | 自动归类规则 + 右键菜单 + 折叠/peek | 日常可替代 PecoFence |
 | M4 | 打包为 WinRust 插件，`WinRust.exe install a-good-win` 一键装 | 卸载 `rust-explorer-app` 后仅用 WinRust 也能有玻璃分组 |
+
+## 热键桥加固（兼容桥阶段遗留）
+
+- **UIPI 覆盖**：当前普通完整性的 `WH_KEYBOARD_LL` 钩子收不到管理员（高完整性）窗口焦点下的按键。要彻底覆盖，需给 `AGoodWinHotkey.exe` 打 `UIAccess` 清单、做数字签名，并安装到受保护目录（`Program Files`）；在此之前，焦点在管理员窗口时 Win+E 可能不被拦截。
+- **进程/窗口鲁棒性**：后续可在 `status` 里区分「既有 `RustExplorer` 窗口聚焦」与「新启动」两类行为；必要时给 `rs-files.exe` 单实例通信留接口，避免依赖窗口类名猜测。
 
 ## 方向 B：向上游提 issue / PR
 

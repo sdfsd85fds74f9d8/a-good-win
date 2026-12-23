@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.2 — 2026-12-23
+
+兼容加固：修正状态诊断误报、加固热键桥按键判定与安装流程，并避免 Win+E 重复开窗。
+
+- **状态诊断纠错**：`status` 不再把 topbar 插件自带的 `reshell.exe`（`C:\Program Files\topbar\reshell.exe`）误判为已卸载的 WinRust 外壳进程；外壳进程只认 `rs-shell.exe` / `rust-explorer.exe`。
+- **热键桥安装加固**：`Install-Hotkey` 停止旧实例后最长等待 2 秒释放单实例 Mutex，再启动新实例，避免新实例因 Mutex 占用直接退出、被误报「已安装但未启动」。
+- **按键判定加固**：钩子回调内自行跟踪 LWIN/RWIN 的按下/抬起（`_winDown`），不再只依赖 `GetAsyncKeyState` 的异步状态（低优先级回调下可能滞后），降低误判；Win 键抬起仍一并吞掉，避免开始菜单弹出。
+- **焦点聚焦**：已有 `RustExplorer` 窗口时，Win+E 直接还原并聚焦该窗口，不再重复新开 `rs-files.exe` 进程窗口；无既有窗口时才启动 `rs-files.exe shell:MyComputerFolder`。
+- **实测**：首次 Win+E 拦截后新增 `RustExplorer:此电脑` 窗口，再次触发聚焦既有窗口；全程无 `CabinetWClass`（系统资源管理器）新窗；PecoFence 保持 7 个栅栏、`desktopIconsHidden=true`。
+- **已知限制**（见 `docs/why-conflict.md` / `docs/roadmap.md`）：受 UIPI 限制，普通完整性钩子收不到管理员（高完整性）窗口焦点下的按键；彻底覆盖需 UIAccess 清单 + 数字签名 + 放入 `Program Files`。
+
 ## v0.1.1 — 2026-12-23
 
 兼容性补丁：兼容模式下 **Win+E** 重新交给 WinRust 文件管理器，同时不抢桌面外壳、不影响 PecoFence。

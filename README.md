@@ -4,7 +4,7 @@
 
 **定位**：A Good Win 想让 Windows 桌面既好看又顺手 —— Rust 重写带来的性能、毛玻璃（亚克力）质感的桌面图标分类分组。
 
-**现状（v0.1.1）**：解决 WinRust 外壳与 PecoFence 玻璃栅栏的兼容冲突（兼容桥），并在兼容模式下把 **Win+E** 桥接回 WinRust 文件管理器；原生 Rust 玻璃栅栏插件在 [docs/roadmap.md](docs/roadmap.md) 里规划。
+**现状（v0.1.2）**：解决 WinRust 外壳与 PecoFence 玻璃栅栏的兼容冲突（兼容桥），并在兼容模式下把 **Win+E** 桥接回 WinRust 文件管理器（已有窗口时直接聚焦，不重复开窗）；原生 Rust 玻璃栅栏插件在 [docs/roadmap.md](docs/roadmap.md) 里规划。
 
 **一句话原理**：WinRust 的 `rust-explorer` 插件会替换 Windows 资源管理器外壳，桌面图标改由 `rs-shell` 自己绘制，标准的桌面图标宿主 `Progman → SHELLDLL_DefView → SysListView32` 消失；PecoFence 找不到可以依附的宿主，玻璃栅栏全部沉到桌面底下（日志里反复报 `no icon host found; falling back to HWND_BOTTOM`）。**A Good Win 负责检测这个冲突，并把 WinRust 切换到「两全其美」的兼容模式。**
 
@@ -36,7 +36,7 @@
 | `rust-explorer`（替换 Windows 外壳） | ❌ 卸载 | **冲突根源**，卸载后 explorer.exe 自动回归外壳 |
 | `rust-explorer-app`（仅文件管理器） | ✅ 安装 | 开始菜单仍有「WinRust Explorer」，带标签页的文件管理器还在，但不再改外壳 |
 | 系统资源管理器 `explorer.exe` | ✅ 回归外壳 | `Progman → SHELLDLL_DefView → SysListView32` 回来，PecoFence 正常锚定、隐藏真实图标、玻璃栅栏置顶显示 |
-| **Win+E** 快捷键 | ✅ 桥接回 WinRust | 兼容模式下外壳是 explorer.exe，Win+E 会被 Windows 资源管理器抢走；A Good Win 的热键桥（`AGoodWinHotkey.exe`，`WH_KEYBOARD_LL` 钩子）拦下 Win+E 并启动 `rs-files.exe shell:MyComputerFolder`（打开「此电脑」），不替换外壳，PecoFence 不受影响 |
+| **Win+E** 快捷键 | ✅ 桥接回 WinRust | 兼容模式下外壳是 explorer.exe，Win+E 会被 Windows 资源管理器抢走；A Good Win 的热键桥（`AGoodWinHotkey.exe`，`WH_KEYBOARD_LL` 钩子）拦下 Win+E：已有 `RustExplorer` 窗口时直接还原并聚焦，否则启动 `rs-files.exe shell:MyComputerFolder`（打开「此电脑」），不替换外壳，PecoFence 不受影响 |
 
 一句话：**外壳还给 Windows，Win+E 还给 WinRust 文件管理器，WinRust 的工具照用，PecoFence 的玻璃栅栏照看。**
 
@@ -48,7 +48,7 @@
 2. 双击根目录的 **`install.cmd`** —— 首次运行会调用系统自带 .NET Framework 的 `csc.exe`，把 `src\AGoodWin.ps1` 编译打包成 `dist\AGoodWin.exe`（约 1 秒，无需安装任何 SDK），随后以管理员身份启动（UAC 选「是」）；
 3. exe 默认执行 `fix`（一键兼容模式），跑完按任意键关窗口。
 
-`AGoodWin.exe` 是 .NET Framework 4.x 单文件 exe（约 24 KB，内嵌 gzip 压缩的 `src\AGoodWin.ps1` 与热键桥源码 `WinEHotkey.cs`），Windows 10/11 自带运行库，无需安装。启动清单 `requireAdministrator`，所以双击会自动请求管理员权限。命令行与脚本一致：
+`AGoodWin.exe` 是 .NET Framework 4.x 单文件 exe（约 26 KB，内嵌 gzip 压缩的 `src\AGoodWin.ps1` 与热键桥源码 `WinEHotkey.cs`），Windows 10/11 自带运行库，无需安装。启动清单 `requireAdministrator`，所以双击会自动请求管理员权限。命令行与脚本一致：
 
 ```
 AGoodWin.exe              # = fix，一键兼容模式
@@ -64,9 +64,9 @@ AGoodWin.exe help
 .\tools\launcher\build.ps1   # 产出 dist\AGoodWin.exe（主程序）与 dist\AGoodWinHotkey.exe（Win+E 热键桥）
 ```
 
-不想自己编译？仓库自带 GitHub Actions：Actions → **Build AGoodWin.exe** → Run workflow，跑完在 Artifacts 下载 `AGoodWin-exe`（含 `AGoodWin.exe` 与 `AGoodWinHotkey.exe`）；推送 `v*` 标签（如在网页上新建 Release 并创建标签 `v0.1.1`）时会自动把 exe 挂到该 Release 的资产里。
+不想自己编译？仓库自带 GitHub Actions：Actions → **Build AGoodWin.exe** → Run workflow，跑完在 Artifacts 下载 `AGoodWin-exe`（含 `AGoodWin.exe` 与 `AGoodWinHotkey.exe`）；推送 `v*` 标签（如在网页上新建 Release 并创建标签 `v0.1.2`）时会自动把 exe 挂到该 Release 的资产里。
 
-> **Win+E 热键桥**：`fix` 时会从内嵌源码用系统自带 `csc.exe` 把 `AGoodWinHotkey.exe` 按需编译到 `%LOCALAPPDATA%\AGoodWin\AGoodWinHotkey.exe`，并写入当前用户开机自启（`HKCU\...\Run\AGoodWinHotkey`）。它是独立的 `asInvoker` 小程序（约 9 KB，不需要管理员权限），只拦截 Win+E（连同 Win 键抬起一起吞掉，避免开始菜单弹出），运行日志在 `%LOCALAPPDATA%\AGoodWin\hotkey.log`。
+> **Win+E 热键桥**：`fix` 时会从内嵌源码用系统自带 `csc.exe` 把 `AGoodWinHotkey.exe` 按需编译到 `%LOCALAPPDATA%\AGoodWin\AGoodWinHotkey.exe`，并写入当前用户开机自启（`HKCU\...\Run\AGoodWinHotkey`）。它是独立的 `asInvoker` 小程序（约 10 KB，不需要管理员权限），只拦截 Win+E（连同 Win 键抬起一起吞掉，避免开始菜单弹出）；已有 `RustExplorer` 窗口时先聚焦既有窗口，不再重复新开进程。运行日志在 `%LOCALAPPDATA%\AGoodWin\hotkey.log`。
 
 ## 快速开始
 
@@ -126,7 +126,8 @@ Win+E 热键桥  : 运行中 (PID 13720)，已设开机自启 -> rs-files.exe
 - WinRust 升级 / 重装后如果它把 `rust-explorer` 又装回来，重新跑一次 `fix` 即可；也可以先跑 `status` 看结论。
 - 兼容模式下桌面外壳由 Windows 资源管理器提供，因此 WinRust 的 `rust-explorer` 外壳层功能（自绘桌面、rust-explorer 的桌面布局）不再生效，这是取舍本身。
 - 兼容模式下 Win+E 默认会被 Windows 资源管理器接管（因为外壳是 explorer.exe）；热键桥只针对这个键组合，不替换外壳，也不影响 PecoFence 栅栏。如果你更想让 Win+E 打开系统资源管理器：结束 `AGoodWinHotkey.exe` 并删除 Run 里的 `AGoodWinHotkey` 即可（或运行 `restore`）。
-- 热键桥不需要管理员权限；若用管理员身份运行 `fix`，它本次会以管理员进程启动，下次登录按 Run 键以普通权限自启，仍可拦截普通窗口里的 Win+E（仅当焦点在管理员窗口时可能不拦截）。
+- 热键桥不需要管理员权限；若用管理员身份运行 `fix`，它本次会以管理员进程启动，下次登录按 Run 键以普通权限自启。受 Windows UIPI（用户界面权限隔离）限制：普通完整性的低级钩子收不到高完整性（管理员窗口）焦点下的按键，所以当焦点在某个管理员窗口时 Win+E 可能不被拦截；要彻底覆盖需给热键桥打 `UIAccess` 清单、做数字签名并放进 `Program Files`（见 roadmap 待办）。
+- 诊断不会把 topbar 插件自带的 `reshell.exe`（`C:\Program Files\topbar\reshell.exe`）误判为已卸载的 WinRust 外壳进程；外壳进程只认 `rs-shell.exe` / `rust-explorer.exe`。系统计划任务 `ShellAppRuntimeUnelevated_Task`（`ShellAppRuntime.exe /NoUACCheck`）是 Windows 自带的反提权任务，本工具不查看、不修改、不禁用它。
 - 本工具不会动 `D:\` 下任何东西，也不会碰其它后台任务的进程。
 
 ## 目录结构
@@ -135,8 +136,8 @@ Win+E 热键桥  : 运行中 (PID 13720)，已设开机自启 -> rs-files.exe
 a-good-win/
 ├─ install.cmd               # 双击即用：首次自动编译出 AGoodWin.exe 并启动
 ├─ dist/                     # 构建产物（install.cmd / build.ps1 自动生成，不入库）
-│  ├─ AGoodWin.exe           # 单文件 exe（~24 KB，内嵌脚本+热键桥源码，requireAdministrator）
-│  └─ AGoodWinHotkey.exe     # Win+E 热键桥（~9 KB，asInvoker，fix 也会按需编译到 %LOCALAPPDATA%\AGoodWin）
+│  ├─ AGoodWin.exe           # 单文件 exe（~26 KB，内嵌脚本+热键桥源码，requireAdministrator）
+│  └─ AGoodWinHotkey.exe     # Win+E 热键桥（~10 KB，asInvoker，fix 也会按需编译到 %LOCALAPPDATA%\AGoodWin）
 ├─ src/
 │  ├─ AGoodWin.ps1          # 主程序（单文件 PowerShell，无外部依赖）
 │  └─ AGoodWin.cmd          # 脚本双击入口

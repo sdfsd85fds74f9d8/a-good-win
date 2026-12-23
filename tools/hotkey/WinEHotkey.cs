@@ -65,12 +65,29 @@ namespace AGoodWin
         private static extern int GetMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr hWnd, StringBuilder sb, int max);
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")]
+        private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
         private static LowLevelKeyboardProc _proc;
         private static IntPtr _hook = IntPtr.Zero;
         private static string _targetExe;
         private static string _logPath;
         private static bool _eDown;       // 已拦截的 Win+E 正按住 E
+        private static bool _winDown;     // 内部记录 Win 键按下（避免回调里 GetAsyncKeyState 状态滞后）
         private static bool _winSwallow;  // 已接管组合键：吞掉 Win 的抬起，避免开始菜单弹出
         private static bool _debug;
         private static int _fired;
@@ -110,6 +127,28 @@ namespace AGoodWin
             return false;
         }
 
+        // 已有 RustExplorer 窗口时直接聚焦，避免每次 Win+E 都新开一个进程窗口
+        private static bool TryFocusExisting()
+        {
+            IntPtr found = IntPtr.Zero;
+            EnumWindows((h, l) =>
+            {
+                var cn = new StringBuilder(256);
+                GetClassName(h, cn, 256);
+                if (cn.ToString() == "RustExplorer") { found = h; return false; }
+                return true;
+            }, IntPtr.Zero);
+            if (found == IntPtr.Zero) return false;
+            ShowWindow(found, 9); // SW_RESTORE
+            uint fgPid;
+            uint fgThread = GetWindowThreadProcessId(GetForegroundWindow(), out fgPid);
+            uint cur = GetCurrentThreadId();
+            AttachThreadInput(cur, fgThread, true);
+            SetForegroundWindow(found);
+            AttachThreadInput(cur, fgThread, false);
+            return true;
+        }
+
         private static void Launch()
         {
             string exe = _targetExe;
@@ -120,6 +159,11 @@ namespace AGoodWin
             }
             try
             {
+                if (TryFocusExisting())
+                {
+                    Log("Win+E 已拦截 -> 聚焦现有 RustExplorer 窗口");
+                    return;
+                }
                 int n = Interlocked.Increment(ref _fired);
                 ProcessStartInfo psi = new ProcessStartInfo(exe);
                 psi.Arguments = "shell:MyComputerFolder";   // 与 Win+E 原生行为一致：打开「此电脑」
@@ -148,6 +192,12 @@ namespace AGoodWin
 
                 if (vk == VK_LWIN || vk == VK_RWIN)
                 {
+                    if (down) _winDown = true;
+                    else if (up)
+                    {
+                        bool other = (vk == VK_LWIN) ? Down(VK_RWIN) : Down(VK_LWIN);
+                        if (!other) _winDown = false;
+                    }
                     if (_winSwallow)
                     {
                         if (up)
@@ -161,7 +211,7 @@ namespace AGoodWin
 
                 if (vk == VK_E)
                 {
-                    bool win = _winSwallow || Down(VK_LWIN) || Down(VK_RWIN);
+                    bool win = _winSwallow || _winDown || Down(VK_LWIN) || Down(VK_RWIN);
                     bool ctrl = Down(VK_CONTROL);
                     bool alt = Down(VK_MENU);
                     bool shift = Down(VK_SHIFT);

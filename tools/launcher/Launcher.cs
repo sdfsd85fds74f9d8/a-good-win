@@ -28,7 +28,7 @@ namespace AGoodWin
             Console.WriteLine();
             Console.WriteLine("======================================================");
             Console.WriteLine("  A Good Win - 一个 exe 让 Windows 更美观快捷");
-            Console.WriteLine("  WinRust x PecoFence 玻璃栅栏兼容工具  v0.1.1");
+            Console.WriteLine("  WinRust x PecoFence 玻璃栅栏兼容工具  v0.1.2");
             Console.WriteLine("======================================================");
             Console.WriteLine();
             Console.WriteLine("[A Good Win] 命令: " + command);

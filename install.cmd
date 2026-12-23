@@ -3,17 +3,18 @@ chcp 65001 >nul
 setlocal
 title A Good Win
 cd /d "%~dp0"
-set "B64=%~dp0dist\AGoodWin.exe.b64"
-set "EXE=%TEMP%\AGoodWin.exe"
-if not exist "%B64%" (
-  echo [A Good Win] 找不到 dist\AGoodWin.exe.b64
-  pause
-  exit /b 1
+set "EXE=%~dp0dist\AGoodWin.exe"
+if not exist "%EXE%" (
+  echo [A Good Win] 首次使用：正在用系统自带 csc.exe 编译 AGoodWin.exe ...
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\launcher\build.ps1"
+  if errorlevel 1 (
+    echo [A Good Win] 编译失败。
+    pause
+    exit /b 1
+  )
 )
-echo [A Good Win] 正在生成 AGoodWin.exe ...
-certutil -f -decode "%B64%" "%EXE%" >nul
-if errorlevel 1 (
-  echo [A Good Win] 解码失败
+if not exist "%EXE%" (
+  echo [A Good Win] 未找到 AGoodWin.exe。
   pause
   exit /b 1
 )

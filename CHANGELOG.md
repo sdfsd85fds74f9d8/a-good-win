@@ -11,4 +11,4 @@
 - 非管理员下 `status` 自动退回解析 `C:\ProgramData\plugin-launcher\install.log` 判断插件状态。
 - 文档：`docs/why-conflict.md` 冲突根因分析（含日志与窗口树证据）、`docs/roadmap.md` 原生插件方向。
 - 示例：`examples/fences-preset.ps1` 用 `pecofence-cli` 批量摆三组玻璃栅栏。
-- 单文件 exe：`dist/AGoodWin.exe`（.NET Framework 4.x 启动器，内嵌 gzip 压缩的 AGoodWin.ps1，manifest `requireAdministrator`，默认 `fix`）；根目录 `install.cmd` 一键还原并启动；源码在 `tools/launcher/`。
+- 单文件 exe：`dist/AGoodWin.exe`（.NET Framework 4.x 启动器，内嵌 gzip 压缩的 AGoodWin.ps1，manifest `requireAdministrator`，默认 `fix`）；根目录 `install.cmd` 一键编译并启动；源码在 `tools/launcher/`。

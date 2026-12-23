@@ -44,7 +44,7 @@
 其他人拿到仓库后**不用装任何开发环境**：
 
 1. 下载本仓库（Code → Download ZIP，或 `git clone`）；
-2. 双击根目录的 **`install.cmd`** —— 它用系统自带 `certutil` 把 `dist\AGoodWin.exe.b64` 还原成 `%TEMP%\AGoodWin.exe` 并启动（UAC 选「是」）；
+2. 双击根目录的 **`install.cmd`** —— 首次运行会调用系统自带 .NET Framework 的 `csc.exe`，把 `src\AGoodWin.ps1` 编译打包成 `dist\AGoodWin.exe`（约 1 秒，无需安装任何 SDK），随后以管理员身份启动（UAC 选「是」）；
 3. exe 默认执行 `fix`（一键兼容模式），跑完按任意键关窗口。
 
 `AGoodWin.exe` 是 .NET Framework 4.x 单文件 exe（约 12 KB，内嵌 gzip 压缩的 `src\AGoodWin.ps1`），Windows 10/11 自带运行库，无需安装。启动清单 `requireAdministrator`，所以双击会自动请求管理员权限。命令行与脚本一致：
@@ -57,7 +57,7 @@ AGoodWin.exe help
 加 --nopause 表示结束不等待按键（方便批处理/计划任务）
 ```
 
-也可以直接拿走 `dist\AGoodWin.exe` 单独发给别人用，不需要带其它文件。想自己编译（只需系统自带 .NET Framework 4.x 的 `csc.exe`，不装 SDK）：
+也可以直接把编译好的 `dist\AGoodWin.exe` 单独发给别人用，不需要带其它文件。想自己编译（只需系统自带 .NET Framework 4.x 的 `csc.exe`，不装 SDK）：
 
 ```powershell
 .\tools\launcher\build.ps1   # 产出 dist\AGoodWin.exe
@@ -124,10 +124,9 @@ PecoFence      : 运行中 (PID 11956)，栅栏 7 个，真实桌面图标已隐
 
 ```
 a-good-win/
-├─ install.cmd               # 双击即用：还原并启动 AGoodWin.exe
-├─ dist/
-│  ├─ AGoodWin.exe           # 单文件 exe（12 KB，内嵌脚本，requireAdministrator）
-│  └─ AGoodWin.exe.b64       # 同一 exe 的 base64（供 install.cmd 在仓库内还原）
+├─ install.cmd               # 双击即用：首次自动编译出 AGoodWin.exe 并启动
+├─ dist/                     # 构建产物（install.cmd / build.ps1 自动生成，不入库）
+│  └─ AGoodWin.exe           # 单文件 exe（12 KB，内嵌脚本，requireAdministrator）
 ├─ src/
 │  ├─ AGoodWin.ps1          # 主程序（单文件 PowerShell，无外部依赖）
 │  └─ AGoodWin.cmd          # 脚本双击入口

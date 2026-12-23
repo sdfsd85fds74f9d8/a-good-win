@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     A Good Win — WinRust 外壳 × PecoFence 玻璃栅栏 兼容工具
 
@@ -11,6 +11,9 @@
     A Good Win 负责检测这一冲突，并把 WinRust 切换到"兼容模式"：
       - 卸载 rust-explorer（外壳替换）
       - 安装 rust-explorer-app（仅文件管理器，不带外壳替换）
+      - 安装 Win+E 热键桥：兼容模式下外壳是 explorer.exe，Win+E 会被 Windows 资源管理器
+        抢走；热键桥用低级键盘钩子把 Win+E 改为打开 WinRust 的 rs-files.exe（此电脑），
+        不替换外壳，因此 PecoFence 玻璃栅栏不受影响
       - 重启 PecoFence，让栅栏重新锚定到标准桌面宿主
 
     其余 WinRust 组件（topbar 任务栏、rust-search、任务管理器等）保持不变。
@@ -48,6 +51,11 @@ $ErrorActionPreference = 'Stop'
 $script:WinRustExe = 'C:\Program Files\WinRust\WinRust.exe'
 $script:WinRustDir = 'C:\Program Files\WinRust'
 $script:WinRustLog = 'C:\ProgramData\plugin-launcher\install.log'
+$script:RsFilesExe = 'C:\Program Files\winrust-files\rs-files.exe'
+$script:HotkeyDir = Join-Path $env:LOCALAPPDATA 'AGoodWin'
+$script:HotkeyExe = Join-Path $script:HotkeyDir 'AGoodWinHotkey.exe'
+$script:HotkeyRunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$script:HotkeyRunName = 'AGoodWinHotkey'
 $script:LogLines = New-Object System.Collections.Generic.List[string]
 
 function Say {
@@ -263,6 +271,106 @@ function Start-PecoFence {
 }
 
 # ---------------------------------------------------------------------------
+# Win+E 热键桥（AGoodWinHotkey.exe：WH_KEYBOARD_LL 拦截 Win+E -> rs-files.exe 此电脑）
+# ---------------------------------------------------------------------------
+function Find-Csc {
+    $c = Get-ChildItem 'C:\Windows\Microsoft.NET\Framework64' -Directory -ErrorAction SilentlyContinue |
+        ForEach-Object { Join-Path $_.FullName 'csc.exe' } |
+        Where-Object { Test-Path -LiteralPath $_ } |
+        Sort-Object -Descending | Select-Object -First 1
+    return $c
+}
+
+function Get-HotkeySource {
+    $cands = @()
+    if ($env:AGOODWIN_HOTKEY_SRC) { $cands += $env:AGOODWIN_HOTKEY_SRC }
+    if ($env:AGOODWIN_HOME) {
+        $cands += (Join-Path $env:AGOODWIN_HOME 'tools\hotkey\WinEHotkey.cs')
+        $cands += (Join-Path $env:AGOODWIN_HOME 'hotkey\WinEHotkey.cs')
+    }
+    $cands += (Join-Path $PSScriptRoot '..\tools\hotkey\WinEHotkey.cs')
+    foreach ($c in $cands) {
+        if ($c -and (Test-Path -LiteralPath $c)) { return (Resolve-Path -LiteralPath $c).Path }
+    }
+    return $null
+}
+
+function Get-HotkeyProcs {
+    return @(Get-CimInstance Win32_Process -Filter "Name='AGoodWinHotkey.exe'" -ErrorAction SilentlyContinue)
+}
+
+function Get-HotkeyAutostart {
+    try {
+        $v = (Get-ItemProperty -Path $script:HotkeyRunKey -Name $script:HotkeyRunName -ErrorAction SilentlyContinue).$($script:HotkeyRunName)
+        return [string]$v
+    } catch { return '' }
+}
+
+function Install-Hotkey {
+    if (-not (Test-Path -LiteralPath $script:RsFilesExe)) {
+        Say '  未找到 WinRust 文件管理器（C:\Program Files\winrust-files\rs-files.exe），跳过 Win+E 桥'
+        return $false
+    }
+    $src = Get-HotkeySource
+    if (-not $src) {
+        Say '  [提示] 找不到热键桥源码 WinEHotkey.cs（请用仓库里的 AGoodWin.exe 或保留 tools\hotkey\ 目录）'
+        return $false
+    }
+    if (-not (Test-Path -LiteralPath $script:HotkeyDir)) {
+        New-Item -ItemType Directory -Path $script:HotkeyDir -Force | Out-Null
+    }
+    $needBuild = $true
+    if ((Test-Path -LiteralPath $script:HotkeyExe) -and ((Get-Item -LiteralPath $script:HotkeyExe).LastWriteTime -ge (Get-Item -LiteralPath $src).LastWriteTime)) {
+        $needBuild = $false
+    }
+    if ($needBuild) {
+        $csc = Find-Csc
+        if (-not $csc) { Say '  [失败] 找不到系统自带的 csc.exe，无法编译热键桥'; return $false }
+        Say '  正在用系统自带 csc.exe 编译 Win+E 热键桥 ...'
+        & $csc /nologo /target:winexe /platform:anycpu /optimize+ /codepage:65001 ('/out:' + $script:HotkeyExe) $src 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $script:HotkeyExe)) {
+            Say ('  [失败] 编译热键桥失败（csc 退出码 ' + $LASTEXITCODE + '）')
+            return $false
+        }
+    }
+    try {
+        Set-ItemProperty -Path $script:HotkeyRunKey -Name $script:HotkeyRunName -Value ('"' + $script:HotkeyExe + '"') -Type String
+    } catch { Say ('  [提示] 写入开机自启失败: ' + $_.Exception.Message) }
+    Get-Process -Name 'AGoodWinHotkey' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 300
+    Start-Process -FilePath $script:HotkeyExe
+    $procs = @()
+    for ($i = 0; $i -lt 12; $i++) {
+        Start-Sleep -Milliseconds 500
+        $procs = @(Get-HotkeyProcs)
+        if ($procs.Count -gt 0) { break }
+    }
+    if ($procs.Count -gt 0) {
+        $ids = @()
+        foreach ($pr in $procs) { $ids += $pr.ProcessId }
+        Say ('  Win+E 热键桥已启动 (PID ' + ($ids -join ',') + ')，已设开机自启')
+        Say '  -> Win+E 将打开 WinRust 文件管理器 rs-files.exe（此电脑），桌面外壳仍是 explorer.exe，栅栏不受影响'
+        return $true
+    }
+    Say '  [提示] 热键桥已安装但进程未启动，请稍后重试或查看 %LOCALAPPDATA%\AGoodWin\hotkey.log'
+    return $false
+}
+
+function Remove-Hotkey {
+    $had = $false
+    $procs = Get-HotkeyProcs
+    foreach ($pr in $procs) {
+        $had = $true
+        Stop-Process -Id $pr.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+    $a = Get-HotkeyAutostart
+    if ($a) {
+        try { Remove-ItemProperty -Path $script:HotkeyRunKey -Name $script:HotkeyRunName -ErrorAction SilentlyContinue; $had = $true } catch { }
+    }
+    return $had
+}
+
+# ---------------------------------------------------------------------------
 # 命令实现
 # ---------------------------------------------------------------------------
 function Show-Usage {
@@ -274,7 +382,9 @@ function Show-Usage {
     Say '  AGoodWin.ps1 restore   恢复 WinRust 完整外壳（rust-explorer）'
     Say '  AGoodWin.ps1 help      显示本帮助'
     Say ''
-    Say '兼容模式: 卸载 rust-explorer（外壳替换） + 安装 rust-explorer-app（仅文件管理器）+ 重启 PecoFence'
+    Say '兼容模式: 卸载 rust-explorer（外壳替换） + 安装 rust-explorer-app（仅文件管理器）'
+    Say '          + Win+E 热键桥（Win+E 打开 WinRust 文件管理器 rs-files.exe，不改外壳）'
+    Say '          + 重启 PecoFence'
 }
 
 function Show-Status {
@@ -335,6 +445,18 @@ function Show-Status {
         Say ('WinRust 外壳进程: ' + ($pn -join ', ') + ' 正在运行')
     }
 
+    $hkProcs = Get-HotkeyProcs
+    $hkAuto = Get-HotkeyAutostart
+    $hkIds = @()
+    foreach ($pr in $hkProcs) { $hkIds += $pr.ProcessId }
+    if ($hkIds.Count -gt 0) {
+        $autoTxt = '未设开机自启'
+        if ($hkAuto) { $autoTxt = '已设开机自启' }
+        Say ('Win+E 热键桥  : 运行中 (PID ' + ($hkIds -join ',') + ')，' + $autoTxt + ' -> rs-files.exe')
+    } else {
+        Say 'Win+E 热键桥  : 未运行（Win+E 当前由 Windows 资源管理器响应）'
+    }
+
     Say '------------------------------------------------'
     $code = 0
     if ($wrInstalled -and $rustExplorerInstalled) {
@@ -347,7 +469,12 @@ function Show-Status {
         Say '      可能是其它自定义外壳接管了桌面；请注销重登或重启后再试。'
         $code = 1
     } elseif ($wrInstalled) {
-        Say '结论: [兼容] WinRust 外壳组件与 PecoFence 可以共存，玻璃栅栏正常显示。'
+        if ($hkIds.Count -gt 0) {
+            Say '结论: [兼容] WinRust 与 PecoFence 共存，玻璃栅栏正常显示；Win+E -> WinRust 文件管理器。'
+        } else {
+            Say '结论: [兼容] WinRust 外壳组件与 PecoFence 可以共存，玻璃栅栏正常显示。'
+            Say '      提示: Win+E 当前打开的是 Windows 资源管理器；运行 fix 可桥接为 WinRust 文件管理器。'
+        }
         $code = 0
     } else {
         Say '结论: [正常] 未检测到 WinRust 外壳替换，PecoFence 不受影响。'
@@ -431,6 +558,10 @@ function Invoke-Fix {
         }
     }
 
+    Say ''
+    Say '== 第 5 步：Win+E 热键桥（Win+E 改为打开 WinRust 文件管理器） =='
+    Install-Hotkey | Out-Null
+
     return (Show-Status)
 }
 
@@ -440,6 +571,14 @@ function Invoke-Restore {
     if (-not (Get-WinRustInstalled)) {
         Say '未检测到 WinRust。'
         return 1
+    }
+
+    Say ''
+    Say '== 移除 Win+E 热键桥 =='
+    if (Remove-Hotkey) {
+        Say '  已停止热键桥并移除开机自启（WinRust 完整外壳会自己接管 Win+E）'
+    } else {
+        Say '  热键桥未安装，跳过'
     }
 
     Say ''

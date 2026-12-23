@@ -89,3 +89,16 @@ PecoFence 的锚定依赖 Windows 标准桌面图标宿主 `SHELLDLL_DefView/Sys
 - B. **要 WinRust 外壳** → `A Good Win restore`，此时 PecoFence 栅栏不可见。
 
 想两者全要，只能等原生方案（见 [`docs/roadmap.md`](roadmap.md)：在 WinRust 外壳里自己实现玻璃栅栏层）。
+
+## 6. 兼容模式的副作用与处理：Win+E
+
+切换成 `rust-explorer-app` 之后发现一个新问题：**按 Win+E 打开的是 Windows 资源管理器（explorer.exe），不是 WinRust 的文件管理器**。
+
+- 原因：`rust-explorer` 在装时它是外壳，Win+E 由它自己响应（WinRust 插件说明里也写了「Win+E too」）；兼容模式下外壳换回 `explorer.exe`，Win+E 就归 Windows 资源管理器了。`rust-explorer-app` 只是独立文件管理器 `rs-files.exe`，没有注册 Win+E。
+- 处理：A Good Win v0.1.1 的 **Win+E 热键桥**（`AGoodWinHotkey.exe`，`WH_KEYBOARD_LL` 低级钩子）：
+  - 只在检测到 `Win+E`（不带 Ctrl/Alt/Shift）时拦截，并吞掉 E 与随后的 Win 键抬起（否则单独松开 Win 会弹开始菜单）；
+  - 启动 `C:\Program Files\winrust-files\rs-files.exe shell:MyComputerFolder`，窗口标题「此电脑」，和原生 Win+E 行为一致；
+  - **不替换外壳**：`Progman → SHELLDLL_DefView → SysListView32` 保持不变，所以 PecoFence 栅栏不受影响；
+  - 由 `fix` 按需编译到 `%LOCALAPPDATA%\AGoodWin\AGoodWinHotkey.exe` 并写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\AGoodWinHotkey` 自启；`restore` 会移除它。
+
+实测（本机）：注入 Win+E 后新增顶层窗口只有 `RustExplorer:此电脑`（`rs-files.exe`），explorer 没有新开窗口；随后 `pecofence-cli status` 仍为 `fenceCount: 7`、`desktopIconsHidden: true`。

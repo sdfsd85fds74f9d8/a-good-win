@@ -1,6 +1,6 @@
 # Roadmap：从「兼容桥」到「原生玻璃栅栏插件」
 
-v0.1.0 的 A Good Win 是一个**兼容桥**：不改任何一方，只通过官方命令行把 WinRust 切到能与 PecoFence 共存的布局。
+v0.1.x 的 A Good Win 是一个**兼容桥**：不改任何一方，只通过官方命令行把 WinRust 切到能与 PecoFence 共存的布局。
 长期目标：让 WinRust 自己的 Rust 外壳也长出 PecoFence 那样的玻璃栅栏，两者不用再二选一。
 
 ## 方向 A：WinRust 原生插件 `a-good-win`
@@ -60,7 +60,7 @@ v0.1.0 的 A Good Win 是一个**兼容桥**：不改任何一方，只通过官
 
 | 阶段 | 内容 | 验收 |
 |---|---|---|
-| M0（已完成，v0.1.0） | 兼容桥：检测冲突 + 一键切 `rust-explorer-app` | `status` 报兼容、PecoFence 栅栏可见 |
+| M0（已完成，v0.1.x） | 兼容桥：检测冲突 + 一键切 `rust-explorer-app` + Win+E 热键桥（v0.1.1） | `status` 报兼容、PecoFence 栅栏可见、Win+E 打开 WinRust 文件管理器 |
 | M1 | 独立原型窗口：在 `rust-explorer` 桌面上画一个静态玻璃矩形，含 3 个图标 | 图标可点击启动，玻璃效果可见 |
 | M2 | 多栅栏 + 拖入/拖出 + 布局持久化 | 重启后布局还原 |
 | M3 | 自动归类规则 + 右键菜单 + 折叠/peek | 日常可替代 PecoFence |

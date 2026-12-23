@@ -95,10 +95,16 @@ PecoFence 的锚定依赖 Windows 标准桌面图标宿主 `SHELLDLL_DefView/Sys
 切换成 `rust-explorer-app` 之后发现一个新问题：**按 Win+E 打开的是 Windows 资源管理器（explorer.exe），不是 WinRust 的文件管理器**。
 
 - 原因：`rust-explorer` 在装时它是外壳，Win+E 由它自己响应（WinRust 插件说明里也写了「Win+E too」）；兼容模式下外壳换回 `explorer.exe`，Win+E 就归 Windows 资源管理器了。`rust-explorer-app` 只是独立文件管理器 `rs-files.exe`，没有注册 Win+E。
-- 处理：A Good Win v0.1.1 的 **Win+E 热键桥**（`AGoodWinHotkey.exe`，`WH_KEYBOARD_LL` 低级钩子）：
-  - 只在检测到 `Win+E`（不带 Ctrl/Alt/Shift）时拦截，并吞掉 E 与随后的 Win 键抬起（否则单独松开 Win 会弹开始菜单）；
-  - 启动 `C:\Program Files\winrust-files\rs-files.exe shell:MyComputerFolder`，窗口标题「此电脑」，和原生 Win+E 行为一致；
+- 处理：A Good Win v0.1.2 的 **Win+E 热键桥**（`AGoodWinHotkey.exe`，`WH_KEYBOARD_LL` 低级钩子）：
+  - 只在检测到 `Win+E`（不带 Ctrl/Alt/Shift）时拦截；回调内自行跟踪 LWIN/RWIN 按下/抬起，避免 `GetAsyncKeyState` 异步状态滞后导致误判；吞掉 E 与随后的 Win 键抬起（否则单独松开 Win 会弹开始菜单）；
+  - 已有 `RustExplorer` 窗口时先还原并聚焦既有窗口，不再重复新开进程；否则启动 `C:\Program Files\winrust-files\rs-files.exe shell:MyComputerFolder`，窗口标题「此电脑」，和原生 Win+E 行为一致；
   - **不替换外壳**：`Progman → SHELLDLL_DefView → SysListView32` 保持不变，所以 PecoFence 栅栏不受影响；
   - 由 `fix` 按需编译到 `%LOCALAPPDATA%\AGoodWin\AGoodWinHotkey.exe` 并写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\AGoodWinHotkey` 自启；`restore` 会移除它。
 
-实测（本机）：注入 Win+E 后新增顶层窗口只有 `RustExplorer:此电脑`（`rs-files.exe`），explorer 没有新开窗口；随后 `pecofence-cli status` 仍为 `fenceCount: 7`、`desktopIconsHidden: true`。
+实测（本机）：注入 Win+E 后新增顶层窗口只有 `RustExplorer:此电脑`（`rs-files.exe`），explorer 没有新开窗口；随后 `pecofence-cli status` 仍为 `fenceCount: 7`、`desktopIconsHidden: true`。再次触发 Win+E 时聚焦既有窗口，`rs-files` 进程数不再增加。
+
+## 7. 排查中容易混淆、但与本冲突无关的进程/任务
+
+- **`reshell.exe`**：位于 `C:\Program Files\topbar\reshell.exe`，属于 topbar 任务栏插件（同目录还有 `topbar.exe`、`oxid-settings.exe`），计划任务 `reshell` 的动作就是它。它**不是**已卸载的 `rust-explorer` 外壳残留，诊断里不再把它计入「WinRust 外壳进程」；外壳进程只认 `rs-shell.exe` / `rust-explorer.exe`。
+- **`ShellAppRuntimeUnelevated_Task`**：动作 `C:\windows\System32\ShellAppRuntime.exe /NoUACCheck`，是 Windows 自带的反提权计划任务（与 `CreateExplorerShellUnelevatedTask` 同类，防止 Explorer/Shell 以高权限运行），不是 WinRust 或 A Good Win 留下的，不应禁用或删除。
+- **UIPI 限制**：`WH_KEYBOARD_LL` 是低级钩子，但在中等完整性（普通权限）进程里收不到高完整性（管理员窗口）焦点下的按键；因此当焦点停在管理员窗口时，Win+E 可能不被热键桥拦截。彻底覆盖需要给 exe 打 `UIAccess` 清单、做数字签名并放进受保护目录（`Program Files`），当前 v0.1.x 不具备该条件，列入 roadmap。
